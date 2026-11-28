@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS service_metrics.runtime_metrics
+(
+    ts                DateTime('UTC'),
+    service           LowCardinality(String),
+    instance          LowCardinality(String),
+    rss_mb            UInt16,
+    gc_pause_ms       Float32
+)
+ENGINE = MergeTree
+PARTITION BY toDate(ts)
+ORDER BY (service, instance, ts)
+TTL toDate(ts) + INTERVAL {{ clickhouse_ttl_days }} DAY

@@ -1,0 +1,6 @@
+---
+- name: Restart generator
+  ansible.builtin.systemd:
+    name: generator
+    state: restarted
+    daemon_reload: true

@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS service_metrics.http_events
+(
+    ts                DateTime64(3, 'UTC'),
+    service           LowCardinality(String),
+    endpoint          LowCardinality(String),
+    status            UInt16,
+    duration_ms       UInt32,
+    trace_id          UUID,
+    instance          LowCardinality(String)
+)
+ENGINE = MergeTree
+PARTITION BY toDate(ts)
+ORDER BY (service, endpoint, ts)
+TTL toDate(ts) + INTERVAL {{ clickhouse_ttl_days }} DAY
+SETTINGS index_granularity = 8192

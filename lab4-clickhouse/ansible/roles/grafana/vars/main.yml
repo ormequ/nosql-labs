@@ -1,0 +1,8 @@
+---
+grafana_deb_url: >-
+  https://github.com/grafana/grafana/releases/download/v{{ grafana_version
+  }}/grafana_{{ grafana_version }}_{{ grafana_build }}_linux_amd64.deb
+# /var/tmp survives a reboot, so the rerun does not download it again
+grafana_deb: /var/tmp/{{ grafana_deb_url | basename }}
+grafana_plugin_id: grafana-clickhouse-datasource
+grafana_admin_password: "{{ vault_grafana_admin_password }}"

@@ -1,0 +1,5 @@
+---
+grafana_version: "13.3.0"
+grafana_build: "40412481033"
+# unpinned install once broke the dashboard: a new plugin release changed the accepted query format
+grafana_plugin_version: "4.23.5"

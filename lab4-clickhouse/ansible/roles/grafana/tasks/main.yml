@@ -1,0 +1,74 @@
+---
+# Task 7: Grafana and ClickHouse datasource
+- name: Download Grafana deb
+  ansible.builtin.get_url:
+    url: "{{ grafana_deb_url }}"
+    dest: "{{ grafana_deb }}"
+    mode: "0644"
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    deb: "{{ grafana_deb }}"
+  notify: Restart Grafana
+
+# creates skips a version bump: delete the plugin dir to change the version
+- name: Install ClickHouse plugin
+  ansible.builtin.command:
+    cmd: grafana cli plugins install {{ grafana_plugin_id }} {{ grafana_plugin_version }}
+    creates: /var/lib/grafana/plugins/{{ grafana_plugin_id }}
+  notify: Restart Grafana
+
+- name: Install Grafana settings and passwords
+  ansible.builtin.template:
+    src: grafana.env.j2
+    dest: /etc/grafana/lab4.env
+    mode: "0600"
+  notify: Restart Grafana
+
+- name: Create systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/grafana-server.service.d
+    state: directory
+    mode: "0755"
+
+- name: Load the settings file into the unit
+  ansible.builtin.copy:
+    src: env.conf
+    dest: /etc/systemd/system/grafana-server.service.d/env.conf
+    mode: "0644"
+  notify: Restart Grafana
+
+- name: Create dashboards directory
+  ansible.builtin.file:
+    path: /var/lib/grafana/dashboards
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: "0755"
+
+# Task 8: Grafana dashboard
+- name: Provision datasource and dashboards
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0640"
+    owner: grafana
+    group: grafana
+  loop:
+    - src: datasource.yml
+      dest: /etc/grafana/provisioning/datasources/datasource.yml
+    - src: dashboard-provider.yml
+      dest: /etc/grafana/provisioning/dashboards/dashboard-provider.yml
+    - src: http_events.json
+      dest: /var/lib/grafana/dashboards/http_events.json
+  notify: Restart Grafana
+
+# flush before the first start: the handler then starts Grafana once, with the settings file
+- name: Apply config changes before the first start
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable Grafana
+  ansible.builtin.systemd:
+    name: grafana-server
+    state: started
+    enabled: true

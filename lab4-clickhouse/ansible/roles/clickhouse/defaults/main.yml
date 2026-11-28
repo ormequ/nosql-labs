@@ -1,0 +1,5 @@
+---
+# 26.x crashed with Illegal instruction on this CPU, which has no AVX2
+clickhouse_version: "25.10.3.100"
+clickhouse_ttl_days: 14
+clickhouse_driver_version: "0.2.11"

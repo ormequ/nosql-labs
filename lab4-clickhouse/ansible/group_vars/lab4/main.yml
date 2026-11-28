@@ -1,0 +1,11 @@
+---
+# each value is used by two roles, and roles cannot read each other's vars
+# default user password: clickhouse role and the module_defaults in site.yml
+ch_password: "{{ vault_clickhouse_password }}"
+# insert-only login: created by clickhouse, used by generator
+writer_user: ch_generator
+writer_password: "{{ vault_generator_password }}"
+# read-only login: created by clickhouse, used by grafana
+reader_password: "{{ vault_grafana_password }}"
+# python with clickhouse-driver: created by clickhouse, used by generator
+ch_venv: /opt/clickhouse-venv
