@@ -1,0 +1,6 @@
+---
+# copy to group_vars/lab4/vault.yml, set the passwords, ansible-vault encrypt it
+vault_clickhouse_password: change-me
+vault_generator_password: change-me
+vault_grafana_password: change-me
+vault_grafana_admin_password: change-me

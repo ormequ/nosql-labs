@@ -1,0 +1,21 @@
+---
+clickhouse_packages:
+  - clickhouse-server={{ clickhouse_version }}
+  - clickhouse-client={{ clickhouse_version }}
+  - clickhouse-common-static={{ clickhouse_version }}
+clickhouse_service_users:
+  - name: "{{ writer_user }}"
+    password: "{{ writer_password }}"
+    privileges:
+      - object: service_metrics.http_events
+        privs:
+          INSERT: false
+      - object: service_metrics.runtime_metrics
+        privs:
+          INSERT: false
+  - name: ch_grafana
+    password: "{{ reader_password }}"
+    privileges:
+      - object: service_metrics.*
+        privs:
+          SELECT: false

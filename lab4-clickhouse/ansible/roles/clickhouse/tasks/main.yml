@@ -1,0 +1,114 @@
+---
+# Task 4: ClickHouse deployment
+- name: Add ClickHouse apt repository
+  ansible.builtin.deb822_repository:
+    name: clickhouse
+    types: deb
+    uris: https://packages.clickhouse.com/deb
+    suites: stable
+    components: main
+    architectures: amd64
+    signed_by: https://packages.clickhouse.com/rpm/lts/repodata/repomd.xml.key
+
+- name: Install ClickHouse
+  ansible.builtin.apt:
+    name: "{{ clickhouse_packages }}"
+    update_cache: true
+
+# apt upgrade must not pull 26.x, which crashes on this CPU
+- name: Hold ClickHouse packages
+  ansible.builtin.dpkg_selections:
+    name: "{{ item.split('=')[0] }}"
+    selection: hold
+  loop: "{{ clickhouse_packages }}"
+
+# the community.clickhouse modules and the generator import clickhouse-driver from this venv
+- name: Install python venv package
+  ansible.builtin.apt:
+    name: python3-venv
+
+- name: Install clickhouse-driver into venv
+  ansible.builtin.pip:
+    name: clickhouse-driver=={{ clickhouse_driver_version }}
+    virtualenv: "{{ ch_venv }}"
+    virtualenv_command: python3 -m venv
+
+- name: Set default user password
+  ansible.builtin.template:
+    src: default-password.xml.j2
+    dest: /etc/clickhouse-server/users.d/default-password.xml
+    owner: clickhouse
+    group: clickhouse
+    mode: "0600"
+  notify: Restart ClickHouse
+
+# the modules below log in with the new password, so it must be live first
+- name: Apply the password before the first login
+  ansible.builtin.meta: flush_handlers
+
+- name: Start ClickHouse
+  ansible.builtin.systemd:
+    name: clickhouse-server
+    state: started
+    enabled: true
+
+- name: Wait for native port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 9000
+
+# Task 5: events table and service users
+- name: Schema and service users
+  vars:
+    ansible_python_interpreter: "{{ ch_venv }}/bin/python"
+  block:
+    - name: List existing tables
+      community.clickhouse.clickhouse_info:
+        limit: tables
+      register: clickhouse_existing_tables
+
+    - name: Create service database
+      community.clickhouse.clickhouse_db:
+        name: service_metrics
+
+    # the SQL says IF NOT EXISTS, so a rerun is ok, but the table missing before means a real change
+    - name: Create tables
+      community.clickhouse.clickhouse_client:
+        execute: "{{ lookup('template', item.sql) }}"
+      changed_when: item.name not in clickhouse_existing_tables.tables.get('service_metrics', {})
+      loop:
+        - name: http_events
+          sql: events_table.sql.j2
+        - name: runtime_metrics
+          sql: runtime_table.sql.j2
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: List existing users
+      community.clickhouse.clickhouse_info:
+        limit: users
+      register: clickhouse_existing_users
+
+    # skip on rerun: system.users shows no host list for these users, so the module ALTERs every time
+    # an existing user also keeps its password: after a vault change drop the user and rerun
+    - name: Create service users
+      community.clickhouse.clickhouse_user:
+        name: "{{ item.name }}"
+        authentication:
+          type: sha256_hash
+          password: "{{ item.password | hash('sha256') }}"
+        user_hosts:
+          - type: IP
+            hosts: [127.0.0.1]
+      loop: "{{ clickhouse_service_users }}"
+      when: item.name not in clickhouse_existing_users.users
+      no_log: true
+
+    - name: Grant privileges to service users
+      community.clickhouse.clickhouse_grants:
+        grantee: "{{ item.name }}"
+        exclusive: true
+        privileges: "{{ item.privileges }}"
+      loop: "{{ clickhouse_service_users }}"
+      loop_control:
+        label: "{{ item.name }}"

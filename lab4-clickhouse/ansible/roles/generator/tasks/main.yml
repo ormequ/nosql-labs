@@ -1,0 +1,62 @@
+---
+# Task 6: data collection
+- name: Create generator system user
+  ansible.builtin.user:
+    name: "{{ writer_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ generator_home }}"
+
+- name: Copy generator code
+  ansible.builtin.copy:
+    src: generator.py
+    dest: "{{ generator_home }}/generator.py"
+    owner: "{{ writer_user }}"
+    group: "{{ writer_user }}"
+    mode: "0755"
+  notify: Restart generator
+
+- name: Install generator password file
+  ansible.builtin.template:
+    src: env.j2
+    dest: /etc/lab-generator.env
+    mode: "0600"
+  notify: Restart generator
+
+- name: Install generator systemd unit
+  ansible.builtin.template:
+    src: generator.service.j2
+    dest: /etc/systemd/system/generator.service
+    mode: "0644"
+  notify: Restart generator
+
+- name: Count existing history rows
+  vars:
+    ansible_python_interpreter: "{{ ch_venv }}/bin/python"
+  community.clickhouse.clickhouse_client:
+    execute: "SELECT count() FROM service_metrics.http_events WHERE ts < today()"
+  register: generator_history_rows
+  changed_when: false
+
+# all or nothing: after an interrupted backfill truncate the table and rerun
+- name: Backfill history
+  ansible.builtin.command:
+    cmd: "{{ ch_venv }}/bin/python {{ generator_home }}/generator.py backfill {{ generator_backfill_days }}"
+  become: true
+  become_user: "{{ writer_user }}"
+  environment:
+    CH_USER: "{{ writer_user }}"
+    CH_PASSWORD: "{{ writer_password }}"
+  when: generator_history_rows.result[0][0] == 0
+  changed_when: true
+  no_log: true
+
+# the handler starts the stream once, after the backfill has caught up
+- name: Apply unit and code changes before the start
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable generator service
+  ansible.builtin.systemd:
+    name: generator
+    state: started
+    enabled: true

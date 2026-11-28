@@ -1,0 +1,16 @@
+[Unit]
+Description=Lab 4 HTTP events generator
+After=clickhouse-server.service
+Wants=clickhouse-server.service
+
+[Service]
+User={{ writer_user }}
+Group={{ writer_user }}
+Environment=CH_USER={{ writer_user }}
+EnvironmentFile=/etc/lab-generator.env
+ExecStart={{ ch_venv }}/bin/python {{ generator_home }}/generator.py stream
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

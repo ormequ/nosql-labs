@@ -1,0 +1,267 @@
+{
+  "title": "HTTP events - service metrics",
+  "uid": "http-events",
+  "tags": [
+    "lab4",
+    "clickhouse"
+  ],
+  "timezone": "utc",
+  "schemaVersion": 40,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "ch-lab4"
+        },
+        "query": "SELECT DISTINCT service FROM service_metrics.http_events ORDER BY service",
+        "includeAll": true,
+        "multi": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "RPS по сервисам",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfMinute(ts) AS t, service, count() / 60 AS rps FROM service_metrics.http_events WHERE $__timeFilter(ts) AND ts < toStartOfMinute(now()) AND service IN (${service:singlequote}) GROUP BY t, service ORDER BY t",
+          "format": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "connectNulls": false
+          },
+          "noValue": "0"
+        }
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ],
+          "showLegend": true
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Доля ошибок (5xx), %",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 8
+              }
+            ]
+          },
+          "custom": {
+            "connectNulls": false,
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "0",
+          "min": 0,
+          "max": 10
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfMinute(ts) AS t, round(100 * countIf(status >= 500) / count(), 2) AS errors FROM service_metrics.http_events WHERE $__timeFilter(ts) AND service IN (${service:singlequote}) GROUP BY t ORDER BY t",
+          "format": "timeseries"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Задержка p50 / p95 / p99, ms",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfMinute(ts) AS t, quantileTDigest(0.5)(duration_ms) AS p50, quantileTDigest(0.95)(duration_ms) AS p95, quantileTDigest(0.99)(duration_ms) AS p99 FROM service_metrics.http_events WHERE $__timeFilter(ts) AND service IN (${service:singlequote}) GROUP BY t ORDER BY t",
+          "format": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "connectNulls": false
+          },
+          "noValue": "0"
+        }
+      }
+    },
+    {
+      "type": "barchart",
+      "title": "Топ медленных эндпоинтов (медиана, ms)",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT endpoint AS endpoint, quantileTDigest(0.5)(duration_ms) AS median_ms FROM service_metrics.http_events WHERE $__timeFilter(ts) AND service IN (${service:singlequote}) GROUP BY endpoint ORDER BY median_ms DESC LIMIT 10",
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "0"
+        }
+      },
+      "options": {
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "RSS по экземплярам, MiB",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfMinute(ts) AS t, instance, round(avg(rss_mb)) AS rss FROM service_metrics.runtime_metrics WHERE $__timeFilter(ts) AND service IN (${service:singlequote}) GROUP BY t, instance ORDER BY t",
+          "format": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mbytes",
+          "custom": {
+            "connectNulls": false
+          },
+          "noValue": "0"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "GC-паузы по экземплярам, ms",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "ch-lab4"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "ch-lab4"
+          },
+          "queryType": "sql",
+          "rawSql": "SELECT toStartOfMinute(ts) AS t, instance, round(avg(gc_pause_ms), 2) AS gc FROM service_metrics.runtime_metrics WHERE $__timeFilter(ts) AND service IN (${service:singlequote}) GROUP BY t, instance ORDER BY t",
+          "format": "timeseries"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "connectNulls": false
+          },
+          "noValue": "0"
+        }
+      }
+    }
+  ]
+}

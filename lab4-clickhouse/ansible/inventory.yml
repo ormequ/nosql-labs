@@ -1,0 +1,7 @@
+all:
+  children:
+    lab4:
+      hosts:
+        ch-vm:
+          ansible_host: "{{ lookup('env', 'LAB4_CH_HOST') }}"
+          ansible_user: root

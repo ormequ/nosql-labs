@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: lab4
+    orgId: 1
+    folder: Lab 4
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards
